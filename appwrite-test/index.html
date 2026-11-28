@@ -344,6 +344,17 @@ select:focus { border-color:var(--primary);box-shadow:0 0 0 3px rgba(91,79,232,.
 .submission-pill.returned { background: #ffe1dd; color: #a23c31; }
 .submission-note { margin: 8px 0; white-space: pre-wrap; overflow-wrap: anywhere; }
 #modal .modal-card { max-height: 90vh; overflow-y: auto; }
+/* قائمة إجراءات الرسالة داخل الفقاعة */
+.chat-bubble .chat-message-head{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:28px}
+.chat-bubble .chat-name{min-width:0;overflow-wrap:anywhere}
+.chat-message-more{flex:none;border:0;background:transparent;color:#5148a1;border-radius:8px;min-width:34px;min-height:32px;font-size:23px;line-height:1;cursor:pointer;padding:3px 8px}
+.chat-message-more:hover,.chat-message-more[aria-expanded="true"]{background:#ded8ff}
+.chat-message-more:focus-visible,.chat-message-actions button:focus-visible{outline:2px solid #5b4fe8;outline-offset:2px}
+.chat-message-actions{margin:5px 0 9px;padding:4px;border:1px solid #ded8ff;border-radius:10px;background:#fff;box-shadow:0 3px 12px #23145c12}
+.chat-message-actions[hidden]{display:none!important}
+.chat-message-actions button{width:100%;text-align:start;border:0;background:transparent;color:#a32438;cursor:pointer;border-radius:7px;padding:9px;font:inherit;font-size:13px}
+.chat-message-actions button:hover{background:#fff0f2}
+.chat-message-actions button:disabled{opacity:.55;cursor:wait}
 </style>
   <script src="https://cdn.jsdelivr.net/npm/appwrite@29.0.0"></script>
 <script>
@@ -4043,7 +4054,26 @@ await uploadChatAttachment(attachment, state.spaceId, null, message);
     btn.disabled = false;
   }
 });
- // ---------- عرض رسائل المحادثات بطريقة موحدة ----------
+ // ---------- قائمة خيارات الرسالة ----------
+function closeChatMessageMenus(){
+  document.querySelectorAll('.chat-message-actions:not([hidden])').forEach(function(panel){
+    panel.hidden=true;
+    var bubble=panel.closest('.chat-bubble'),trigger=bubble&&bubble.querySelector('.chat-message-more');
+    if(trigger)trigger.setAttribute('aria-expanded','false');
+  });
+}
+document.addEventListener('click',function(e){
+  if(!e.target.closest('.chat-message-more,.chat-message-actions'))closeChatMessageMenus();
+});
+document.addEventListener('keydown',function(e){
+  if(e.key!=='Escape')return;
+  var panel=document.querySelector('.chat-message-actions:not([hidden])');
+  if(!panel)return;
+  var trigger=panel.closest('.chat-bubble').querySelector('.chat-message-more');
+  closeChatMessageMenus();
+  if(trigger)trigger.focus();
+});
+// ---------- عرض رسائل المحادثات بطريقة موحدة ----------
 function appendChatBubble(box, msg, workspaceId, taskId) {
   var bubble = document.createElement('div');
   bubble.className = 'chat-bubble';
@@ -4061,7 +4091,33 @@ function appendChatBubble(box, msg, workspaceId, taskId) {
   var name = document.createElement('div');
   name.className = 'chat-name';
   name.textContent = sender ? sender.name : 'عضو';
-  bubble.appendChild(name);
+  var header=document.createElement('div');
+  header.className='chat-message-head';
+  header.appendChild(name);
+  bubble.appendChild(header);
+  // تعرض القائمة الإجراءات المتوفرة فعلا.
+  if(msg.canDelete===true && msg.messageType!=='deleted'){
+    var more=document.createElement('button');
+    more.type='button';more.className='chat-message-more';more.textContent='⋮';
+    more.setAttribute('aria-label','خيارات الرسالة');
+    more.setAttribute('aria-expanded','false');
+    var actions=document.createElement('div');
+    actions.className='chat-message-actions';actions.hidden=true;
+    var deleteButton=document.createElement('button');
+    deleteButton.type='button';deleteButton.textContent='🗑️ حذف الرسالة';
+    deleteButton.setAttribute('aria-label',msg.attachmentId?'حذف الرسالة والمرفق':'حذف الرسالة');
+    deleteButton.addEventListener('click',function(){
+      deleteChatMessage(msg,workspaceId,taskId||'',deleteButton);
+    });
+    actions.appendChild(deleteButton);
+    more.addEventListener('click',function(){
+      var opening=actions.hidden;
+      closeChatMessageMenus();
+      if(opening){actions.hidden=false;more.setAttribute('aria-expanded','true');}
+    });
+    header.appendChild(more);
+    bubble.appendChild(actions);
+  }
   if(msg.pinnedAt && msg.messageType !== 'deleted'){
     var pinnedLabel=document.createElement('small');
     pinnedLabel.style.display='block';
@@ -4115,19 +4171,6 @@ function appendChatBubble(box, msg, workspaceId, taskId) {
   time.textContent = Number.isNaN(date.getTime())
     ? '' : date.toLocaleString('ar-SA');
   bubble.appendChild(time);
-  if (msg.canDelete === true && msg.messageType !== 'deleted') {
-    var deleteButton = document.createElement('button');
-    deleteButton.type = 'button';
-    deleteButton.className = 'btn ghost small';
-    deleteButton.style.display = 'block';
-    deleteButton.style.marginTop = '6px';
-    deleteButton.textContent = '🗑️ حذف';
-    deleteButton.setAttribute('aria-label', msg.attachmentId ? 'حذف الرسالة والمرفق' : 'حذف الرسالة');
-    deleteButton.addEventListener('click', function () {
-      deleteChatMessage(msg, workspaceId, taskId || '', deleteButton);
-    });
-    bubble.appendChild(deleteButton);
-  }
   if(msg.canPin===true && msg.messageType!=='deleted'){
     var pinButton=document.createElement('button');
     pinButton.type='button';
