@@ -344,6 +344,17 @@ select:focus { border-color:var(--primary);box-shadow:0 0 0 3px rgba(91,79,232,.
 .submission-pill.returned { background: #ffe1dd; color: #a23c31; }
 .submission-note { margin: 8px 0; white-space: pre-wrap; overflow-wrap: anywhere; }
 #modal .modal-card { max-height: 90vh; overflow-y: auto; }
+.chat-search-tools{margin:8px 0}
+.chat-search-tools [hidden]{display:none!important}
+.chat-search-panel{margin:8px 0;padding:10px;background:#f8f6ff;border:1px solid #ded8ff;border-radius:12px}
+.chat-search-form{display:flex;gap:8px;align-items:center}
+.chat-search-form input{flex:1;min-width:0}
+.chat-search-results{max-height:250px;overflow:auto}
+.chat-search-result{display:block;width:100%;border:1px solid #e6e0fa;background:#fff;border-radius:9px;margin:5px 0;padding:9px;text-align:start;cursor:pointer;color:#302a54;font:inherit}
+.chat-search-result small{display:block;color:#6b6680}
+.chat-search-result span{display:block;overflow-wrap:anywhere;white-space:pre-wrap}
+.chat-search-history{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;padding:8px;background:#f0ecff;border-radius:10px;margin:8px 0;font-size:13px}
+.chat-search-highlight{outline:2px solid #5b4fe8;outline-offset:-2px}
 /* قائمة إجراءات الرسالة داخل الفقاعة */
 .chat-bubble .chat-message-head{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:28px}
 .chat-bubble .chat-name{min-width:0;overflow-wrap:anywhere}
@@ -531,7 +542,20 @@ select:focus { border-color:var(--primary);box-shadow:0 0 0 3px rgba(91,79,232,.
         <div style="display:flex;gap:8px"><button type="submit" class="btn primary small">تأكيد القفل</button><button type="button" id="room-lock-cancel" class="btn ghost small">إلغاء</button></div>
       </form>
     </div>
-    <section id="room-pinned-messages" class="hidden" aria-label="الرسائل المثبتة" style="padding:10px;margin:8px 0;background:#f0ecff;border:1px solid #ddd6fe;border-radius:12px;max-height:230px;overflow:auto"></section>
+    <div class="chat-search-tools">
+  <button type="button" id="room-search-toggle" class="btn ghost small" aria-expanded="false">🔍 البحث عن رسالة</button>
+  <section id="room-search-panel" class="chat-search-panel" hidden>
+    <form id="room-search-form" class="chat-search-form">
+      <input name="query" type="search" maxlength="200" required aria-label="كلمة البحث" placeholder="ابحث في نصوص الرسائل والمرفقات...">
+      <button class="btn primary small" type="submit">بحث</button>
+    </form>
+    <p id="room-search-status" class="muted" role="status"></p>
+    <div id="room-search-results" class="chat-search-results"></div>
+    <button id="room-search-more" type="button" class="btn ghost small" hidden>متابعة البحث في الرسائل الأقدم</button>
+  </section>
+  <div id="room-search-history" class="chat-search-history" hidden><span>📜 عرض رسالة قديمة والرسائل المحيطة بها</span><button type="button" class="btn ghost small" id="room-search-latest">العودة لأحدث الرسائل</button></div>
+</div>
+  <section id="room-pinned-messages" class="hidden" aria-label="الرسائل المثبتة" style="padding:10px;margin:8px 0;background:#f0ecff;border:1px solid #ddd6fe;border-radius:12px;max-height:230px;overflow:auto"></section>
     <div id="room-messages" class="chat-messages">
     <p class="muted">لا توجد رسائل حتى الآن.</p>
   </div>
@@ -721,6 +745,19 @@ select:focus { border-color:var(--primary);box-shadow:0 0 0 3px rgba(91,79,232,.
         <div style="display:flex;gap:8px"><button type="submit" class="btn primary small">تأكيد القفل</button><button type="button" id="task-lock-cancel" class="btn ghost small">إلغاء</button></div>
       </form>
     </div>
+    <div class="chat-search-tools">
+  <button type="button" id="task-search-toggle" class="btn ghost small" aria-expanded="false">🔍 البحث عن رسالة</button>
+  <section id="task-search-panel" class="chat-search-panel" hidden>
+    <form id="task-search-form" class="chat-search-form">
+      <input name="query" type="search" maxlength="200" required aria-label="كلمة البحث" placeholder="ابحث في نصوص الرسائل والمرفقات...">
+      <button class="btn primary small" type="submit">بحث</button>
+    </form>
+    <p id="task-search-status" class="muted" role="status"></p>
+    <div id="task-search-results" class="chat-search-results"></div>
+    <button id="task-search-more" type="button" class="btn ghost small" hidden>متابعة البحث في الرسائل الأقدم</button>
+  </section>
+  <div id="task-search-history" class="chat-search-history" hidden><span>📜 عرض رسالة قديمة والرسائل المحيطة بها</span><button type="button" class="btn ghost small" id="task-search-latest">العودة لأحدث الرسائل</button></div>
+</div>
     <section id="task-pinned-messages" class="hidden" aria-label="الرسائل المثبتة" style="padding:10px;margin:8px 0;background:#f0ecff;border:1px solid #ddd6fe;border-radius:12px;max-height:230px;overflow:auto"></section>
     <div id="task-chat-messages" class="chat-messages">
       <p class="muted">لا توجد رسائل حتى الآن.</p>
@@ -811,6 +848,7 @@ select:focus { border-color:var(--primary);box-shadow:0 0 0 3px rgba(91,79,232,.
     state.view = view;
     if(view==='spaces'&&me()){renderMyJoinRequests();refreshMyJoinRequests();}
     if (view !== 'space') {
+      resetChatSearch('room');resetChatSearch('task');
       $('task-chat-modal').classList.add('hidden');
       state.taskChatId = null;
     }
@@ -1554,6 +1592,8 @@ function openSpace(id) {
   resetChatPins('room');
   resetRoomLockUI();
   resetAllChatLock();
+  resetChatSearch('room');resetChatSearch('task');
+  delete $('room-messages').dataset.searchContext;
   delete $('room-messages').dataset.signature;
 loadRoomMessages();
   var functions = new Appwrite.Functions(window.fariqna.client);
@@ -4518,6 +4558,145 @@ async function deleteChatMessage(msg, workspaceId, taskId, button) {
   }
 }
 
+// ---------- البحث في المحادثة والانتقال إلى الرسائل القديمة ----------
+var chatSearchStates={room:null,task:null};
+function chatSearchBox(kind){return $(kind==='task'?'task-chat-messages':'room-messages');}
+function chatSearchCurrent(ctx){
+  return ctx&&chatSearchStates[ctx.kind]===ctx&&me()&&me().id===ctx.viewerId&&
+    state.view==='space'&&state.spaceId===ctx.workspaceId&&myMembership(ctx.workspaceId)&&
+    (ctx.kind==='room'||(state.taskChatId===ctx.taskId&&!$('task-chat-modal').classList.contains('hidden')&&
+      db.tasks.some(function(t){return t.id===ctx.taskId&&t.spaceId===ctx.workspaceId&&canViewTask(t);})));
+}
+function resetChatSearch(kind){
+  if(!chatSearchStates)return;
+  chatSearchStates[kind]=null;
+  $(kind+'-search-toggle').setAttribute('aria-expanded','false');
+  $(kind+'-search-panel').hidden=true;
+  $(kind+'-search-form').reset();
+  $(kind+'-search-form').querySelector('button').disabled=false;
+  $(kind+'-search-results').replaceChildren();
+  $(kind+'-search-status').textContent='';
+  $(kind+'-search-more').hidden=true;
+  $(kind+'-search-more').disabled=false;
+  $(kind+'-search-history').hidden=true;
+}
+function getChatSearch(kind){
+  var ctx=chatSearchStates[kind];
+  if(chatSearchCurrent(ctx))return ctx;
+  resetChatSearch(kind);
+  if(!me()||!state.spaceId||state.view!=='space'||(kind==='task'&&!state.taskChatId))return null;
+  ctx={kind:kind,viewerId:me().id,workspaceId:state.spaceId,taskId:kind==='task'?state.taskChatId:'',
+    query:'',cursor:null,more:false,count:0,busy:false,sequence:0,target:null,jump:false};
+  chatSearchStates[kind]=ctx;
+  return chatSearchCurrent(ctx)?ctx:null;
+}
+function searchPanelVisible(kind,visible){
+  $(kind+'-search-panel').hidden=!visible;
+  $(kind+'-search-toggle').setAttribute('aria-expanded',String(visible));
+}
+function highlightChatSearchTarget(box,id){
+  var target=Array.from(box.querySelectorAll('[data-chat-message-id]')).find(function(node){return node.dataset.chatMessageId===id;});
+  if(!target)return false;
+  target.scrollIntoView({behavior:'smooth',block:'nearest'});
+  target.classList.add('chat-search-highlight');
+  setTimeout(function(){target.classList.remove('chat-search-highlight');},2500);
+  return true;
+}
+function refreshSearchChat(kind){return kind==='task'?loadTaskMessages(true):loadRoomMessages(true);}
+function jumpToChatSearchResult(ctx,msg){
+  if(!chatSearchCurrent(ctx))return;
+  searchPanelVisible(ctx.kind,false);
+  if(highlightChatSearchTarget(chatSearchBox(ctx.kind),msg.id))return;
+  ctx.target=msg.id;ctx.jump=true;
+  $(ctx.kind+'-search-history').hidden=false;
+  delete chatSearchBox(ctx.kind).dataset.signature;
+  refreshSearchChat(ctx.kind);
+}
+async function executeChatSearch(ctx,query,append){
+  if(!chatSearchCurrent(ctx)||ctx.busy)return;
+  if(!append){
+    ctx.query=query;ctx.cursor=null;ctx.count=0;ctx.more=false;
+    $(ctx.kind+'-search-results').replaceChildren();
+  }else if(!ctx.more||!ctx.cursor)return;
+  if(!ctx.query||ctx.query.length>200)return toast('اكتب كلمة بحث من 1 إلى 200 حرف');
+  var k=ctx.kind,seq=++ctx.sequence,submit=$(k+'-search-form').querySelector('button'),more=$(k+'-search-more');
+  ctx.busy=true;submit.disabled=true;more.disabled=true;
+  $(k+'-search-status').textContent='جارٍ البحث في الرسائل...';
+  try{
+    var result=await submissionAction({action:'searchMessages',workspaceId:ctx.workspaceId,taskId:ctx.taskId,
+      query:ctx.query,cursor:ctx.cursor});
+    if(!chatSearchCurrent(ctx)||ctx.sequence!==seq)return;
+    if(!Array.isArray(result.messages))throw Error('تعذر قراءة نتائج البحث');
+    result.messages.forEach(function(msg){
+      var row=document.createElement('button');row.type='button';row.className='chat-search-result';
+      var sender=db.users.find(function(u){return u.id===msg.senderId;});
+      var meta=document.createElement('small');meta.textContent=(sender?sender.name:'عضو')+' • '+formatSubmissionDate(msg.createdAt);
+      var content=document.createElement('span');
+      var value=(msg.attachmentId?'📎 ':'')+[msg.content,msg.caption].filter(Boolean).join(' — ');
+      content.textContent=value.length>240?value.slice(0,240)+'…':value;
+      row.append(meta,content);row.onclick=function(){jumpToChatSearchResult(ctx,msg);};
+      $(k+'-search-results').appendChild(row);
+    });
+    ctx.count+=result.messages.length;
+    ctx.more=result.hasMore===true&&typeof result.nextCursor==='string'&&!!result.nextCursor&&result.nextCursor!==ctx.cursor;
+    ctx.cursor=ctx.more?result.nextCursor:null;
+    more.hidden=!ctx.more;
+    $(k+'-search-status').textContent=ctx.count?'النتائج المعروضة: '+ctx.count+(ctx.more?' — يمكن متابعة البحث في الأقدم':''):
+      (ctx.more?'لم نجد نتائج في هذه الدفعة. تابع البحث في الرسائل الأقدم.':'لم نجد رسائل مطابقة.');
+  }catch(err){
+    if(chatSearchCurrent(ctx)&&ctx.sequence===seq){$(k+'-search-status').textContent='تعذر البحث: '+String(err.message||err);more.hidden=!ctx.more;}
+  }finally{
+    if(chatSearchCurrent(ctx)&&ctx.sequence===seq){ctx.busy=false;submit.disabled=false;more.disabled=false;}
+  }
+}
+// يُستدعى بعد التحقق من صلاحية المحادثة في التحديث المعتاد.
+// عرض نافذة تاريخية منفصلة عن آخر 100 رسالة، مع تحديثها حتى العودة للأحدث.
+async function renderChatSearchContext(kind,workspaceId,taskId,viewerId){
+  var ctx=chatSearchStates[kind];
+  if(!chatSearchCurrent(ctx)||!ctx.target||ctx.workspaceId!==workspaceId||ctx.taskId!==(taskId||'')||ctx.viewerId!==viewerId)return false;
+  var targetId=ctx.target,box=chatSearchBox(kind);
+  try{
+    var result=await submissionAction({action:'getChatMessageContext',workspaceId:workspaceId,taskId:taskId||'',messageId:targetId});
+    if(!chatSearchCurrent(ctx)||ctx.target!==targetId)return true;
+    if(!Array.isArray(result.messages)||result.targetId!==targetId)throw Error('تعذر العثور على الرسالة');
+    var sig=JSON.stringify(result.messages);
+    if(box.dataset.searchContext!==sig||ctx.jump){
+      var scroll=box.scrollTop;
+      box.replaceChildren();
+      result.messages.forEach(function(m){appendChatBubble(box,m,workspaceId,taskId||'');});
+      delete box.dataset.signature;
+      box.dataset.searchContext=sig;
+      if(ctx.jump){ctx.jump=false;highlightChatSearchTarget(box,targetId);}
+      else box.scrollTop=scroll;
+    }
+    return true;
+  }catch(err){
+    if(!chatSearchCurrent(ctx)||ctx.target!==targetId)return true;
+    ctx.target=null;ctx.jump=false;$(kind+'-search-history').hidden=true;
+    delete box.dataset.searchContext;delete box.dataset.signature;
+    box.replaceChildren();toast('تعذر عرض الرسالة القديمة: '+String(err.message||err));
+    return false;
+  }
+}
+['room','task'].forEach(function(kind){
+  $(kind+'-search-toggle').addEventListener('click',function(){
+    var ctx=getChatSearch(kind);if(!ctx)return;
+    var opening=$(kind+'-search-panel').hidden;searchPanelVisible(kind,opening);
+    if(opening)$(kind+'-search-form').elements.query.focus();
+  });
+  $(kind+'-search-form').addEventListener('submit',function(e){
+    e.preventDefault();var ctx=getChatSearch(kind);if(ctx)executeChatSearch(ctx,String(new FormData(this).get('query')||'').trim(),false);
+  });
+  $(kind+'-search-more').addEventListener('click',function(){
+    var ctx=getChatSearch(kind);if(ctx)executeChatSearch(ctx,ctx.query,true);
+  });
+  $(kind+'-search-latest').addEventListener('click',function(){
+    var ctx=chatSearchStates[kind];if(!chatSearchCurrent(ctx))return;
+    ctx.target=null;ctx.jump=false;$(kind+'-search-history').hidden=true;
+    var box=chatSearchBox(kind);delete box.dataset.searchContext;delete box.dataset.signature;
+    box.textContent='جارٍ تحميل أحدث الرسائل...';refreshSearchChat(kind);
+  });
+});
 // ---------- تحميل رسائل المحادثة العامة ----------
 var roomLoadKey=null;
 async function loadRoomMessages(silent) {
@@ -4543,6 +4722,9 @@ async function loadRoomMessages(silent) {
     renderAllChatLock(result.allChatsLock,result.canManageChatLock,workspaceId);
     renderRoomLock(result.individualChatLock,result.canManageChatLock,workspaceId);
     renderChatPins('room',result.pinnedMessages,workspaceId,'');
+    if(await renderChatSearchContext('room',workspaceId,'',viewerId))return;
+    if(state.spaceId!==workspaceId||state.view!=='space'||!me()||me().id!==viewerId)return;
+    delete box.dataset.searchContext;
     var signature=JSON.stringify(result.messages.map(function(m){return [m.id,m.content,m.caption,m.attachmentId,m.messageType,m.canDelete,m.pinnedBy,m.pinnedAt,m.pinnedByName,m.canPin];}));
     if(silent&&box.dataset.signature===signature)return;
     var stickToBottom=(!silent)||box.scrollHeight-box.scrollTop-box.clientHeight<85;
@@ -4580,6 +4762,8 @@ $('tasks-list').addEventListener('click', function (e) {
   }
 
   state.taskChatId = task.id;
+  resetChatSearch('task');
+  delete $('task-chat-messages').dataset.searchContext;
   delete $('task-chat-messages').dataset.signature;
 
   $('task-chat-title').textContent =
@@ -4598,6 +4782,7 @@ $('tasks-list').addEventListener('click', function (e) {
 
 // زر إغلاق المحادثة
 $('task-chat-close').addEventListener('click', function () {
+  resetChatSearch('task');
   $('task-chat-modal').classList.add('hidden');
   state.taskChatId = null;
 });
@@ -4628,6 +4813,9 @@ async function loadTaskMessages(silent) {
     renderAllChatLock(result.allChatsLock,result.canManageChatLock,workspaceId);
     renderTaskLock(result.individualChatLock,result.canManageChatLock,workspaceId,taskId);
     renderChatPins('task',result.pinnedMessages,workspaceId,taskId);
+    if(await renderChatSearchContext('task',workspaceId,taskId,viewerId))return;
+    if(state.spaceId!==workspaceId||state.taskChatId!==taskId||$('task-chat-modal').classList.contains('hidden')||!me()||me().id!==viewerId)return;
+    delete box.dataset.searchContext;
     var signature=JSON.stringify(result.messages.map(function(m){return [m.id,m.content,m.caption,m.attachmentId,m.messageType,m.canDelete,m.pinnedBy,m.pinnedAt,m.pinnedByName,m.canPin];}));
     if(silent&&box.dataset.signature===signature)return;
     var stickToBottom=(!silent)||box.scrollHeight-box.scrollTop-box.clientHeight<85;
