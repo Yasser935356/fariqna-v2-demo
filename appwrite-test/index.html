@@ -4095,21 +4095,31 @@ function appendChatBubble(box, msg, workspaceId, taskId) {
   header.className='chat-message-head';
   header.appendChild(name);
   bubble.appendChild(header);
-  // تعرض القائمة الإجراءات المتوفرة فعلا.
-  if(msg.canDelete===true && msg.messageType!=='deleted'){
+  // قائمة لكل رسالة غير محذوفة، بصرف النظر عن صلاحية الحذف.
+  if(msg.messageType!=='deleted'){
     var more=document.createElement('button');
     more.type='button';more.className='chat-message-more';more.textContent='⋮';
     more.setAttribute('aria-label','خيارات الرسالة');
     more.setAttribute('aria-expanded','false');
     var actions=document.createElement('div');
     actions.className='chat-message-actions';actions.hidden=true;
-    var deleteButton=document.createElement('button');
-    deleteButton.type='button';deleteButton.textContent='🗑️ حذف الرسالة';
-    deleteButton.setAttribute('aria-label',msg.attachmentId?'حذف الرسالة والمرفق':'حذف الرسالة');
-    deleteButton.addEventListener('click',function(){
-      deleteChatMessage(msg,workspaceId,taskId||'',deleteButton);
-    });
-    actions.appendChild(deleteButton);
+    if(msg.canDelete===true){
+      var deleteButton=document.createElement('button');
+      deleteButton.type='button';deleteButton.textContent='🗑️ حذف الرسالة';
+      deleteButton.setAttribute('aria-label',msg.attachmentId?'حذف الرسالة والمرفق':'حذف الرسالة');
+      deleteButton.addEventListener('click',function(){
+        deleteChatMessage(msg,workspaceId,taskId||'',deleteButton);
+      });
+      actions.appendChild(deleteButton);
+    }
+    // تزال هذه العبارة عند إضافة إجراءات الرد والتفاعل وغيرها.
+    if(!actions.childElementCount){
+      var emptyActions=document.createElement('small');
+      emptyActions.className='muted';
+      emptyActions.style.cssText='display:block;padding:8px;font-size:12px';
+      emptyActions.textContent='لا توجد إجراءات متاحة حاليًا';
+      actions.appendChild(emptyActions);
+    }
     more.addEventListener('click',function(){
       var opening=actions.hidden;
       closeChatMessageMenus();
