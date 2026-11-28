@@ -355,6 +355,15 @@ select:focus { border-color:var(--primary);box-shadow:0 0 0 3px rgba(91,79,232,.
 .chat-search-result span{display:block;overflow-wrap:anywhere;white-space:pre-wrap}
 .chat-search-history{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;padding:8px;background:#f0ecff;border-radius:10px;margin:8px 0;font-size:13px}
 .chat-search-highlight{outline:2px solid #5b4fe8;outline-offset:-2px}
+.chat-reply-quote{display:block;width:100%;min-width:0;margin:6px 0;padding:7px 10px;border:0;border-inline-start:3px solid #5b4fe8;border-radius:8px;background:#e7e1fa;color:#33265f;text-align:start;font:inherit;cursor:pointer}
+.chat-reply-quote strong,.chat-reply-quote span{display:block;font-size:12px;overflow-wrap:anywhere;white-space:pre-wrap}
+.chat-reply-quote span{max-height:4.2em;overflow:hidden}
+.chat-reply-draft{display:flex;align-items:center;gap:8px;padding:8px;border-radius:10px;background:#f0ecff}
+.chat-reply-draft[hidden]{display:none!important}
+.chat-reply-draft .chat-reply-quote{flex:1;margin:0}
+.chat-reply-draft button{flex-shrink:0}
+.chat-message-actions button.chat-reply-action{color:#5148a1}
+.chat-message-actions button.chat-reply-action:hover{background:#f0ecff}
 /* قائمة إجراءات الرسالة داخل الفقاعة */
 .chat-bubble .chat-message-head{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:28px}
 .chat-bubble .chat-name{min-width:0;overflow-wrap:anywhere}
@@ -562,6 +571,7 @@ select:focus { border-color:var(--primary);box-shadow:0 0 0 3px rgba(91,79,232,.
 
   <div id="room-mute-notice" class="hidden" role="status" style="padding:10px;margin:8px 0;background:#fff1df;border-radius:12px;color:#703d13;white-space:pre-wrap"></div>
     <form id="room-chat-form" class="form">
+      <div id="room-reply-draft" class="chat-reply-draft" hidden><div id="room-reply-preview" style="flex:1;min-width:0"></div><button type="button" id="room-reply-cancel" class="btn ghost small" aria-label="إلغاء الرد">✕ إلغاء الرد</button></div>
     <label>اكتب رسالتك
       <textarea name="message" rows="2" maxlength="2000"
                 placeholder="اكتب رسالة لأعضاء الغرفة..." ></textarea>
@@ -765,6 +775,7 @@ select:focus { border-color:var(--primary);box-shadow:0 0 0 3px rgba(91,79,232,.
 
     <div id="task-mute-notice" class="hidden" role="status" style="padding:10px;margin:8px 0;background:#fff1df;border-radius:12px;color:#703d13;white-space:pre-wrap"></div>
     <form id="task-chat-form" class="form">
+      <div id="task-reply-draft" class="chat-reply-draft" hidden><div id="task-reply-preview" style="flex:1;min-width:0"></div><button type="button" id="task-reply-cancel" class="btn ghost small" aria-label="إلغاء الرد">✕ إلغاء الرد</button></div>
       <label>اكتب رسالتك
         <textarea name="message" rows="2" maxlength="2000"
                   placeholder="اكتب رسالة عن هذه المهمة..." ></textarea>
@@ -849,6 +860,7 @@ select:focus { border-color:var(--primary);box-shadow:0 0 0 3px rgba(91,79,232,.
     if(view==='spaces'&&me()){renderMyJoinRequests();refreshMyJoinRequests();}
     if (view !== 'space') {
       resetChatSearch('room');resetChatSearch('task');
+      clearChatReply('room');clearChatReply('task');
       $('task-chat-modal').classList.add('hidden');
       state.taskChatId = null;
     }
@@ -1593,6 +1605,7 @@ function openSpace(id) {
   resetRoomLockUI();
   resetAllChatLock();
   resetChatSearch('room');resetChatSearch('task');
+      clearChatReply('room');clearChatReply('task');
   delete $('room-messages').dataset.searchContext;
   delete $('room-messages').dataset.signature;
 loadRoomMessages();
@@ -3956,7 +3969,7 @@ async function fetchChatAttachment(messageId, workspaceId, taskId) {
   return result;
 }
 
-async function uploadChatAttachment(file, workspaceId, taskId, caption) {
+async function uploadChatAttachment(file, workspaceId, taskId, caption, replyToId) {
   var allowedMimeTypes = {
     jpg: "image/jpeg", jpeg: "image/jpeg", png: "image/png",
     gif: "image/gif", webp: "image/webp", pdf: "application/pdf"
@@ -4008,6 +4021,11 @@ async function uploadChatAttachment(file, workspaceId, taskId, caption) {
     showChatMuteNotice(taskId?'task':'room',access.mutes);
     throw new Error('أنت مكتوم في هذه المحادثة — السبب: '+access.mutes[0].reason);
   }
+  if(replyToId){
+    var replyCheck=await submissionAction({action:'getChatMessageContext',workspaceId:workspaceId,taskId:taskId||'',messageId:replyToId});
+    if(!Array.isArray(replyCheck.messages)||!replyCheck.messages.some(function(m){return m.id===replyToId&&['text','image','pdf'].includes(m.messageType);}))
+      throw Error('الرسالة الأصلية غير متاحة؛ ألغ الرد وحاول مجددًا');
+  }
   var storage = new Appwrite.Storage(window.fariqna.client);
   var uploaded = await storage.createFile({
     bucketId: "fariqna-v2-files",
@@ -4022,7 +4040,8 @@ async function uploadChatAttachment(file, workspaceId, taskId, caption) {
       workspaceId: workspaceId,
       taskId: taskId || "",
       fileId: uploaded.$id,
-      caption: caption || ""
+      caption: caption || "",
+      ...(replyToId?{replyToId:replyToId}:{})
     }),
     async: false,
     headers: { "content-type": "application/json" }
@@ -4043,6 +4062,9 @@ $('room-chat-form').addEventListener('submit', async function (e) {
   }
 
   var form = this;
+  var workspaceId=state.spaceId,viewerId=me()&&me().id;
+  var replyDraft=currentChatReply('room',workspaceId,'');
+  var replyToId=replyDraft?replyDraft.id:'';
   var message = String(new FormData(form).get('message') || '').trim();
 
 var attachment = form.querySelector('input[name="attachment"]').files[0];
@@ -4059,7 +4081,7 @@ if (!message && !attachment) {
   try {
    // رفع المرفق إذا اختار المستخدم ملفًا
 if (attachment) {
-await uploadChatAttachment(attachment, state.spaceId, null, message);
+await uploadChatAttachment(attachment, workspaceId, '', message, replyToId);
 }
   if (message && !attachment) {
     var functions = new Appwrite.Functions(window.fariqna.client);
@@ -4068,9 +4090,10 @@ await uploadChatAttachment(attachment, state.spaceId, null, message);
       functionId: "6afc936d003ba906e93f",
       body: JSON.stringify({
         action: "sendMessage",
-        workspaceId: state.spaceId,
+        workspaceId: workspaceId,
         content: message,
-        messageType: "text"
+        messageType: "text",
+        ...(replyToId?{replyToId:replyToId}:{})
       }),
       async: false,
       headers: {
@@ -4084,9 +4107,12 @@ await uploadChatAttachment(attachment, state.spaceId, null, message);
       throw new Error(result.message || "تعذر إرسال الرسالة");
     }
 }
-    form.reset();
-   loadRoomMessages();
-    toast('تم إرسال الرسالة بنجاح');
+    if(me()&&me().id===viewerId&&state.view==='space'&&state.spaceId===workspaceId){
+      finishChatReply('room',replyDraft);
+      form.reset();
+      loadRoomMessages();
+      toast('تم إرسال الرسالة بنجاح');
+    }
 
   } catch (err) {
     toast('تعذر إرسال الرسالة: ' + err.message);
@@ -4113,6 +4139,67 @@ document.addEventListener('keydown',function(e){
   closeChatMessageMenus();
   if(trigger)trigger.focus();
 });
+// ---------- الرد على رسالة محددة ----------
+var chatReplyDrafts={room:null,task:null};
+function replyScopeCurrent(ctx){
+  return !!(ctx&&me()&&me().id===ctx.viewerId&&state.view==='space'&&state.spaceId===ctx.workspaceId&&
+    myMembership(ctx.workspaceId)&&(!ctx.taskId||(state.taskChatId===ctx.taskId&&!$('task-chat-modal').classList.contains('hidden')&&
+      db.tasks.some(function(t){return t.id===ctx.taskId&&t.spaceId===ctx.workspaceId&&canViewTask(t);}))));
+}
+function clearChatReply(kind){
+  chatReplyDrafts[kind]=null;
+  $(kind+'-reply-draft').hidden=true;
+  $(kind+'-reply-preview').replaceChildren();
+}
+function currentChatReply(kind,workspaceId,taskId){
+  var d=chatReplyDrafts[kind];
+  return replyScopeCurrent(d)&&d.workspaceId===workspaceId&&d.taskId===(taskId||'')?d:null;
+}
+function chatReplyQuote(preview,onJump){
+  var quote=document.createElement('button');quote.type='button';quote.className='chat-reply-quote';
+  var heading=document.createElement('strong'),snippet=document.createElement('span');
+  var gone=!preview||preview.messageType==='deleted';
+  var sender=preview&&db.users.find(function(u){return u.id===preview.senderId;});
+  heading.textContent=gone?'↩️ الرسالة الأصلية':'↩️ '+(sender?sender.name:'عضو');
+  var prefix=preview&&preview.messageType==='image'?'🖼️ ':preview&&preview.messageType==='pdf'?'📄 ':'';
+  snippet.textContent=gone?'تم حذف الرسالة':prefix+(preview.content||'مرفق');
+  quote.append(heading,snippet);quote.onclick=onJump;
+  return quote;
+}
+function jumpChatReply(workspaceId,taskId,id){
+  if(!id||!me()||state.spaceId!==workspaceId||state.view!=='space'||(taskId&&state.taskChatId!==taskId))return;
+  var ctx=getChatSearch(taskId?'task':'room');
+  if(ctx&&chatSearchCurrent(ctx))jumpToChatSearchResult(ctx,{id:id});
+}
+function chooseChatReply(msg,workspaceId,taskId){
+  var kind=taskId?'task':'room',ctx={viewerId:me()&&me().id,workspaceId:workspaceId,taskId:taskId||'',id:msg.id};
+  if(!replyScopeCurrent(ctx)||!['text','image','pdf'].includes(msg.messageType))return;
+  if(preventAllChatSend())return;
+  var lock=taskId?taskLockState:roomLockState;
+  if(lock&&lock.workspaceId===workspaceId&&(!taskId||lock.taskId===taskId)&&!lock.canManage&&lock.lock&&
+    (lock.lock.expiresAt===null||Date.parse(lock.lock.expiresAt)>Date.now()))return toast('المحادثة مقفلة — السبب: '+lock.lock.reason);
+  var notice=$(kind+'-mute-notice');
+  if(notice&&!notice.classList.contains('hidden'))return toast('لا يمكنك الرد أثناء الكتم');
+  var form=$(kind==='task'?'task-chat-form':'room-chat-form');
+  if(form.querySelector('[type="submit"]').disabled)return;
+  chatReplyDrafts[kind]=ctx;
+  var preview={id:msg.id,senderId:msg.senderId,messageType:msg.messageType,
+    content:Array.from([msg.content,msg.caption].filter(Boolean).join(' — ')).slice(0,240).join('')};
+  $(kind+'-reply-preview').replaceChildren(chatReplyQuote(preview,function(){if(replyScopeCurrent(ctx))jumpChatReply(workspaceId,taskId,msg.id);}));
+  $(kind+'-reply-draft').hidden=false;
+  closeChatMessageMenus();
+  form.elements.message.focus();
+  form.scrollIntoView({block:'nearest'});
+}
+['room','task'].forEach(function(kind){
+  $(kind+'-reply-cancel').addEventListener('click',function(){
+    if($(kind==='task'?'task-chat-form':'room-chat-form').querySelector('[type="submit"]').disabled)return;
+    clearChatReply(kind);
+  });
+});
+function finishChatReply(kind,draft){
+  if(chatReplyDrafts[kind]===draft)clearChatReply(kind);
+}
 // ---------- عرض رسائل المحادثات بطريقة موحدة ----------
 function appendChatBubble(box, msg, workspaceId, taskId) {
   var bubble = document.createElement('div');
@@ -4143,6 +4230,10 @@ function appendChatBubble(box, msg, workspaceId, taskId) {
     more.setAttribute('aria-expanded','false');
     var actions=document.createElement('div');
     actions.className='chat-message-actions';actions.hidden=true;
+    var replyButton=document.createElement('button');
+    replyButton.type='button';replyButton.className='chat-reply-action';replyButton.textContent='↩️ الرد على الرسالة';
+    replyButton.addEventListener('click',function(){chooseChatReply(msg,workspaceId,taskId||'');});
+    actions.appendChild(replyButton);
     if(msg.canDelete===true){
       var deleteButton=document.createElement('button');
       deleteButton.type='button';deleteButton.textContent='🗑️ حذف الرسالة';
@@ -4151,14 +4242,6 @@ function appendChatBubble(box, msg, workspaceId, taskId) {
         deleteChatMessage(msg,workspaceId,taskId||'',deleteButton);
       });
       actions.appendChild(deleteButton);
-    }
-    // تزال هذه العبارة عند إضافة إجراءات الرد والتفاعل وغيرها.
-    if(!actions.childElementCount){
-      var emptyActions=document.createElement('small');
-      emptyActions.className='muted';
-      emptyActions.style.cssText='display:block;padding:8px;font-size:12px';
-      emptyActions.textContent='لا توجد إجراءات متاحة حاليًا';
-      actions.appendChild(emptyActions);
     }
     more.addEventListener('click',function(){
       var opening=actions.hidden;
@@ -4175,6 +4258,10 @@ function appendChatBubble(box, msg, workspaceId, taskId) {
     bubble.appendChild(pinnedLabel);
   }
 
+  if(msg.messageType!=='deleted'&&msg.replyToId){
+    var quote=chatReplyQuote(msg.replyTo||{messageType:'deleted'},function(){jumpChatReply(workspaceId,taskId||'',msg.replyToId);});
+    bubble.appendChild(quote);
+  }
   if (msg.messageType === 'deleted') {
     var removed = document.createElement('div');
     removed.className = 'muted';
@@ -4725,7 +4812,7 @@ async function loadRoomMessages(silent) {
     if(await renderChatSearchContext('room',workspaceId,'',viewerId))return;
     if(state.spaceId!==workspaceId||state.view!=='space'||!me()||me().id!==viewerId)return;
     delete box.dataset.searchContext;
-    var signature=JSON.stringify(result.messages.map(function(m){return [m.id,m.content,m.caption,m.attachmentId,m.messageType,m.canDelete,m.pinnedBy,m.pinnedAt,m.pinnedByName,m.canPin];}));
+    var signature=JSON.stringify(result.messages.map(function(m){return [m.id,m.content,m.caption,m.attachmentId,m.messageType,m.canDelete,m.pinnedBy,m.pinnedAt,m.pinnedByName,m.canPin,m.replyToId,m.replyTo];}));
     if(silent&&box.dataset.signature===signature)return;
     var stickToBottom=(!silent)||box.scrollHeight-box.scrollTop-box.clientHeight<85;
     var previousScroll=box.scrollTop;
@@ -4762,6 +4849,7 @@ $('tasks-list').addEventListener('click', function (e) {
   }
 
   state.taskChatId = task.id;
+  clearChatReply('task');
   resetChatSearch('task');
   delete $('task-chat-messages').dataset.searchContext;
   delete $('task-chat-messages').dataset.signature;
@@ -4782,6 +4870,7 @@ $('tasks-list').addEventListener('click', function (e) {
 
 // زر إغلاق المحادثة
 $('task-chat-close').addEventListener('click', function () {
+  clearChatReply('task');
   resetChatSearch('task');
   $('task-chat-modal').classList.add('hidden');
   state.taskChatId = null;
@@ -4816,7 +4905,7 @@ async function loadTaskMessages(silent) {
     if(await renderChatSearchContext('task',workspaceId,taskId,viewerId))return;
     if(state.spaceId!==workspaceId||state.taskChatId!==taskId||$('task-chat-modal').classList.contains('hidden')||!me()||me().id!==viewerId)return;
     delete box.dataset.searchContext;
-    var signature=JSON.stringify(result.messages.map(function(m){return [m.id,m.content,m.caption,m.attachmentId,m.messageType,m.canDelete,m.pinnedBy,m.pinnedAt,m.pinnedByName,m.canPin];}));
+    var signature=JSON.stringify(result.messages.map(function(m){return [m.id,m.content,m.caption,m.attachmentId,m.messageType,m.canDelete,m.pinnedBy,m.pinnedAt,m.pinnedByName,m.canPin,m.replyToId,m.replyTo];}));
     if(silent&&box.dataset.signature===signature)return;
     var stickToBottom=(!silent)||box.scrollHeight-box.scrollTop-box.clientHeight<85;
     var previousScroll=box.scrollTop;
@@ -4837,6 +4926,8 @@ $('task-chat-form').addEventListener('submit', async function (e) {
   var form = this;
   var taskId = state.taskChatId;
   var workspaceId = state.spaceId;
+  var viewerId=me()&&me().id,replyDraft=currentChatReply('task',workspaceId,taskId);
+  var replyToId=replyDraft?replyDraft.id:'';
   var message = String(
     new FormData(form).get('message') || ''
   ).trim();
@@ -4866,7 +4957,7 @@ if (!message && !attachment) {
   try {
    // رفع المرفق في محادثة المهمة
 if (attachment) {
-await uploadChatAttachment(attachment, workspaceId, taskId, message);
+await uploadChatAttachment(attachment, workspaceId, taskId, message, replyToId);
 }
    if (message && !attachment) {
     var functions = new Appwrite.Functions(window.fariqna.client);
@@ -4878,7 +4969,8 @@ await uploadChatAttachment(attachment, workspaceId, taskId, message);
         workspaceId: workspaceId,
         taskId: taskId,
         content: message,
-        messageType: "text"
+        messageType: "text",
+        ...(replyToId?{replyToId:replyToId}:{})
       }),
       async: false,
       headers: {
@@ -4892,8 +4984,9 @@ await uploadChatAttachment(attachment, workspaceId, taskId, message);
       throw new Error(result.message || "تعذر إرسال الرسالة");
     }
 }
-    if (state.taskChatId === taskId &&
+    if (me()&&me().id===viewerId&&state.taskChatId === taskId &&
         state.spaceId === workspaceId) {
+      finishChatReply('task',replyDraft);
       form.reset();
       await loadTaskMessages();
       toast('تم إرسال الرسالة بنجاح');
