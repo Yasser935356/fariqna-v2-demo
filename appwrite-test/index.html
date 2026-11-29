@@ -576,11 +576,11 @@ select:focus { border-color:var(--primary);box-shadow:0 0 0 3px rgba(91,79,232,.
       <textarea name="message" rows="2" maxlength="2000"
                 placeholder="اكتب رسالة لأعضاء الغرفة..." ></textarea>
     </label>
-<label>📎 إرفاق صورة (حتى 20MB) أو PDF (حتى 50MB)
+<label>📎 إرفاق صورة (20MB) أو PDF أو فيديو (50MB)
   <input
     type="file"
     name="attachment"
-    accept=".jpg,.jpeg,.png,.webp,.gif,.pdf"
+    accept=".jpg,.jpeg,.png,.webp,.gif,.pdf,.mp4,.mov"
   >
 </label>
     <button type="submit" class="btn primary">💬 إرسال</button>
@@ -780,11 +780,11 @@ select:focus { border-color:var(--primary);box-shadow:0 0 0 3px rgba(91,79,232,.
         <textarea name="message" rows="2" maxlength="2000"
                   placeholder="اكتب رسالة عن هذه المهمة..." ></textarea>
       </label>
-<label>📎 إرفاق صورة (حتى 20MB) أو PDF (حتى 50MB)
+<label>📎 إرفاق صورة (20MB) أو PDF أو فيديو (50MB)
   <input
     type="file"
     name="attachment"
-    accept=".jpg,.jpeg,.png,.webp,.gif,.pdf"
+    accept=".jpg,.jpeg,.png,.webp,.gif,.pdf,.mp4,.mov"
   >
 </label>
       <button type="submit" class="btn primary">💬 إرسال</button>
@@ -3969,22 +3969,24 @@ async function fetchChatAttachment(messageId, workspaceId, taskId) {
   return result;
 }
 
-async function uploadChatAttachment(file, workspaceId, taskId, caption, replyToId) {
+async function uploadChatAttachment(file, workspaceId, taskId, caption, replyToId, reportProgress) {
   var allowedMimeTypes = {
     jpg: "image/jpeg", jpeg: "image/jpeg", png: "image/png",
-    gif: "image/gif", webp: "image/webp", pdf: "application/pdf"
+    gif: "image/gif", webp: "image/webp", pdf: "application/pdf",
+    mp4: "video/mp4", mov: "video/quicktime"
   };
   var extension = String(file.name || "").split(".").pop().toLowerCase();
   if (!Object.prototype.hasOwnProperty.call(allowedMimeTypes, extension)) {
-    throw new Error("يُسمح بالصور وملفات PDF فقط");
+    throw new Error("يُسمح بالصور وملفات PDF والفيديو MP4 أو MOV فقط");
   }
-  var maxBytes = extension === "pdf" ? 50 * 1024 * 1024 : 20 * 1024 * 1024;
+  var isVideo = extension === "mp4" || extension === "mov";
+  var maxBytes = (extension === "pdf" || isVideo ? 50 : 20) * 1024 * 1024;
   if (!file.size || file.size > maxBytes) {
-    throw new Error(extension === "pdf"
+    throw new Error(isVideo ? "الحد الأقصى للفيديو 50 ميجابايت" : extension === "pdf"
       ? "الحد الأقصى لملفات PDF هو 50 ميجابايت"
       : "الحد الأقصى للصور هو 20 ميجابايت");
   }
-  if (file.type && file.type !== allowedMimeTypes[extension]) {
+  if (file.type && file.type !== allowedMimeTypes[extension] && !(extension==="mov" && file.type==="video/mp4")) {
     throw new Error("نوع الملف لا يطابق امتداده");
   }
   if (String(caption || "").length > 2000) {
@@ -4023,16 +4025,19 @@ async function uploadChatAttachment(file, workspaceId, taskId, caption, replyToI
   }
   if(replyToId){
     var replyCheck=await submissionAction({action:'getChatMessageContext',workspaceId:workspaceId,taskId:taskId||'',messageId:replyToId});
-    if(!Array.isArray(replyCheck.messages)||!replyCheck.messages.some(function(m){return m.id===replyToId&&['text','image','pdf'].includes(m.messageType);}))
+    if(!Array.isArray(replyCheck.messages)||!replyCheck.messages.some(function(m){return m.id===replyToId&&['text','image','pdf','video'].includes(m.messageType);}))
       throw Error('الرسالة الأصلية غير متاحة؛ ألغ الرد وحاول مجددًا');
   }
   var storage = new Appwrite.Storage(window.fariqna.client);
+  if(reportProgress)reportProgress("جارٍ الرفع 0%");
   var uploaded = await storage.createFile({
     bucketId: "fariqna-v2-files",
     fileId: window.fariqna.ID.unique(),
     file: file,
-    permissions: [Appwrite.Permission.read(Appwrite.Role.user(me().id))]
+    permissions: [Appwrite.Permission.read(Appwrite.Role.user(me().id))],
+    onProgress: function(p){if(reportProgress&&Number.isFinite(p.progress))reportProgress("جارٍ الرفع "+Math.max(0,Math.min(100,Math.floor(p.progress)))+"%");}
   });
+  if(reportProgress)reportProgress("جارٍ حفظ الرسالة...");
   var execution = await functions.createExecution({
     functionId: "6afc936d003ba906e93f",
     body: JSON.stringify({
@@ -4070,7 +4075,7 @@ $('room-chat-form').addEventListener('submit', async function (e) {
 var attachment = form.querySelector('input[name="attachment"]').files[0];
 
 if (!message && !attachment) {
-  toast('اكتب رسالة أو أرفق صورة أو ملف PDF');
+  toast('اكتب رسالة أو أرفق صورة أو PDF أو فيديو');
   return;
 }
 
@@ -4081,7 +4086,8 @@ if (!message && !attachment) {
   try {
    // رفع المرفق إذا اختار المستخدم ملفًا
 if (attachment) {
-await uploadChatAttachment(attachment, workspaceId, '', message, replyToId);
+var sendLabel=btn.textContent;
+try{await uploadChatAttachment(attachment, workspaceId, '', message, replyToId,function(t){btn.textContent=t;});}finally{btn.textContent=sendLabel;}
 }
   if (message && !attachment) {
     var functions = new Appwrite.Functions(window.fariqna.client);
@@ -4161,7 +4167,7 @@ function chatReplyQuote(preview,onJump){
   var gone=!preview||preview.messageType==='deleted';
   var sender=preview&&db.users.find(function(u){return u.id===preview.senderId;});
   heading.textContent=gone?'↩️ الرسالة الأصلية':'↩️ '+(sender?sender.name:'عضو');
-  var prefix=preview&&preview.messageType==='image'?'🖼️ ':preview&&preview.messageType==='pdf'?'📄 ':'';
+  var prefix=preview&&preview.messageType==='image'?'🖼️ ':preview&&preview.messageType==='pdf'?'📄 ':preview&&preview.messageType==='video'?'🎥 ':'';
   snippet.textContent=gone?'تم حذف الرسالة':prefix+(preview.content||'مرفق');
   quote.append(heading,snippet);quote.onclick=onJump;
   return quote;
@@ -4173,7 +4179,7 @@ function jumpChatReply(workspaceId,taskId,id){
 }
 function chooseChatReply(msg,workspaceId,taskId){
   var kind=taskId?'task':'room',ctx={viewerId:me()&&me().id,workspaceId:workspaceId,taskId:taskId||'',id:msg.id};
-  if(!replyScopeCurrent(ctx)||!['text','image','pdf'].includes(msg.messageType))return;
+  if(!replyScopeCurrent(ctx)||!['text','image','pdf','video'].includes(msg.messageType))return;
   if(preventAllChatSend())return;
   var lock=taskId?taskLockState:roomLockState;
   if(lock&&lock.workspaceId===workspaceId&&(!taskId||lock.taskId===taskId)&&!lock.canManage&&lock.lock&&
@@ -4271,7 +4277,7 @@ function appendChatBubble(box, msg, workspaceId, taskId) {
   } else if (msg.attachmentId) {
     // اسم الملف والتعليق وزر فتحه في فقاعة واحدة
     var fileName = document.createElement('div');
-    fileName.textContent = '📎 ' + (msg.content || 'مرفق');
+    fileName.textContent = (msg.messageType==='video'?'🎥 ':'📎 ') + (msg.content || 'مرفق');
     fileName.style.overflowWrap = 'anywhere';
     bubble.appendChild(fileName);
 
@@ -4281,7 +4287,8 @@ function appendChatBubble(box, msg, workspaceId, taskId) {
     fileBtn.style.marginTop = '6px';
     fileBtn.textContent = msg.messageType === 'pdf'
       ? '📄 فتح ملف PDF'
-      : '🖼️ عرض الصورة';
+      : msg.messageType === 'video' ? '▶️ تشغيل الفيديو' : '🖼️ عرض الصورة';
+    if(msg.messageType==='video')fileBtn.dataset.chatVideo='true';
     fileBtn.dataset.attachmentMessage = msg.id;
     fileBtn.dataset.workspaceId = workspaceId;
     fileBtn.dataset.taskId = taskId || '';
@@ -4946,7 +4953,7 @@ $('task-chat-form').addEventListener('submit', async function (e) {
 var attachment = form.querySelector('input[name="attachment"]').files[0];
 
 if (!message && !attachment) {
-  toast('اكتب رسالة أو أرفق صورة أو ملف PDF');
+  toast('اكتب رسالة أو أرفق صورة أو PDF أو فيديو');
   return;
 }
   var btn = form.querySelector('button[type="submit"]');
@@ -4957,7 +4964,8 @@ if (!message && !attachment) {
   try {
    // رفع المرفق في محادثة المهمة
 if (attachment) {
-await uploadChatAttachment(attachment, workspaceId, taskId, message, replyToId);
+var sendLabel=btn.textContent;
+try{await uploadChatAttachment(attachment, workspaceId, taskId, message, replyToId,function(t){btn.textContent=t;});}finally{btn.textContent=sendLabel;}
 }
    if (message && !attachment) {
     var functions = new Appwrite.Functions(window.fariqna.client);
@@ -4998,10 +5006,57 @@ await uploadChatAttachment(attachment, workspaceId, taskId, message, replyToId);
     btn.disabled = false;
   }
 });
- // ---------- فتح مرفقات المحادثات ----------
+ // ---------- تشغيل الفيديو داخل المحادثة ----------
+var chatVideoSources=new Map();
+function chatVideoScope(btn,viewer){
+  return btn.isConnected&&replyScopeCurrent({viewerId:viewer,workspaceId:btn.dataset.workspaceId,taskId:btn.dataset.taskId||''});
+}
+function releaseChatVideos(){
+  chatVideoSources.forEach(function(entry,video){
+    if(!video.isConnected||!chatVideoScope(entry.btn,entry.viewer)){
+      video.pause();video.removeAttribute('src');video.load();video.remove();
+      URL.revokeObjectURL(entry.url);chatVideoSources.delete(video);
+      entry.btn.hidden=false;
+    }
+  });
+}
+var chatVideoObserver=new MutationObserver(releaseChatVideos);
+chatVideoObserver.observe(document.body,{childList:true,subtree:true,attributes:true,attributeFilter:['class']});
+async function openChatVideo(btn){
+  var viewer=me()&&me().id,workspace=btn.dataset.workspaceId,task=btn.dataset.taskId||'';
+  function active(){return chatVideoScope(btn,viewer);}
+  if(!active())return;
+  btn.disabled=true;
+  btn.textContent='جارٍ تحميل الفيديو...';
+  var url='';
+  try{
+    var result=await fetchChatAttachment(btn.dataset.attachmentMessage,workspace,task);
+    if(!active())return;
+    if(result.messageType!=='video')throw Error('المرفق ليس فيديو');
+    var response=await fetch(result.fileUrl,{credentials:'omit',cache:'no-store',referrerPolicy:'no-referrer'});
+    if(!response.ok)throw Error('تعذر تحميل الفيديو');
+    var blob=await response.blob();
+    if(!active())return;
+    if(!blob.size||blob.size>50*1024*1024)throw Error('حجم الفيديو غير صالح');
+    var video=document.createElement('video');
+    video.controls=true;video.playsInline=true;video.preload='metadata';
+    video.style.cssText='display:block;max-width:100%;width:360px;max-height:320px;background:#111;border-radius:12px;margin:8px 0;';
+    url=URL.createObjectURL(blob);
+    video.addEventListener('error',function(){
+      if(video.isConnected){video.remove();btn.hidden=false;btn.disabled=false;toast('تعذر تشغيل هذا الترميز في المتصفح. جرّب MP4 بترميز H.264.');}
+    },{once:true});
+    chatVideoSources.set(video,{url:url,btn:btn,viewer:viewer});
+    btn.after(video);btn.hidden=true;
+    video.src=url;
+    url='';
+  }catch(err){if(url)URL.revokeObjectURL(url);if(active())toast('تعذر فتح الفيديو: '+err.message);}
+  finally{if(btn.isConnected){btn.disabled=false;btn.textContent='▶️ تشغيل الفيديو';}}
+}
+// ---------- فتح مرفقات المحادثات ----------
 document.addEventListener('click', async function (e) {
   var btn = e.target.closest('[data-attachment-message]');
   if (!btn || btn.disabled) return;
+  if(btn.dataset.chatVideo==='true'){await openChatVideo(btn);return;}
   var preview = window.open('about:blank', '_blank');
   if (!preview) {
     toast('اسمح بفتح النوافذ المنبثقة لعرض المرفق');
