@@ -541,16 +541,26 @@ select:focus { border-color:var(--primary);box-shadow:0 0 0 3px rgba(91,79,232,.
     </form>
   </div>
   <div id="room-all-lock-notice" class="hidden" role="status" style="padding:10px;margin:8px 0;background:#fff1df;border-radius:12px;color:#703d13;white-space:pre-wrap"></div>
-  <div id="room-lock-notice" class="hidden" role="status" style="padding:10px;margin:8px 0;background:#fff1df;border-radius:12px;color:#703d13;white-space:pre-wrap"></div>
-    <div id="room-lock-controls" class="hidden" style="margin:8px 0">
-      <button type="button" id="room-lock-button" class="btn ghost small">🔒 قفل المحادثة العامة</button>
-      <form id="room-lock-form" class="form hidden" style="margin:8px 0;padding:10px;border:1px solid #ddd6fe;border-radius:12px">
-        <label>مدة القفل<select name="duration"><option value="5">5 دقائق</option><option value="60">ساعة</option><option value="1440">يوم</option><option value="10080">أسبوع</option><option value="permanent">دائم</option><option value="custom">مدة مخصصة</option></select></label>
-        <div id="room-lock-custom" class="hidden"><label>الأيام<input type="number" name="days" value="0" min="0" step="1"></label><label>الساعات<input type="number" name="hours" value="0" min="0" step="1"></label><label>الدقائق<input type="number" name="minutes" value="0" min="0" step="1"></label></div>
-        <label>سبب القفل (إلزامي)<textarea name="reason" required maxlength="500" rows="2"></textarea></label>
-        <div style="display:flex;gap:8px"><button type="submit" class="btn primary small">تأكيد القفل</button><button type="button" id="room-lock-cancel" class="btn ghost small">إلغاء</button></div>
-      </form>
-    </div>
+  <div id="room-lock-notice" class="hidden" role="status" style="padding:10px;margin:8px 0;background:#fff1df;border-radius:12px;color:#703d13;white-space:pre-wrap"></div>
+
+    <div id="room-lock-controls" class="hidden" style="margin:8px 0">
+
+      <button type="button" id="room-lock-button" class="btn ghost small">🔒 قفل المحادثة العامة</button>
+
+      <form id="room-lock-form" class="form hidden" style="margin:8px 0;padding:10px;border:1px solid #ddd6fe;border-radius:12px">
+
+        <label>مدة القفل<select name="duration"><option value="5">5 دقائق</option><option value="60">ساعة</option><option value="1440">يوم</option><option value="10080">أسبوع</option><option value="permanent">دائم</option><option value="custom">مدة مخصصة</option></select></label>
+
+        <div id="room-lock-custom" class="hidden"><label>الأيام<input type="number" name="days" value="0" min="0" step="1"></label><label>الساعات<input type="number" name="hours" value="0" min="0" step="1"></label><label>الدقائق<input type="number" name="minutes" value="0" min="0" step="1"></label></div>
+
+        <label>سبب القفل (إلزامي)<textarea name="reason" required maxlength="500" rows="2"></textarea></label>
+
+        <div style="display:flex;gap:8px"><button type="submit" class="btn primary small">تأكيد القفل</button><button type="button" id="room-lock-cancel" class="btn ghost small">إلغاء</button></div>
+
+      </form>
+
+    </div>
+
     <div class="chat-search-tools">
   <button type="button" id="room-search-toggle" class="btn ghost small" aria-expanded="false">🔍 البحث عن رسالة</button>
   <section id="room-search-panel" class="chat-search-panel" hidden>
@@ -2317,24 +2327,27 @@ loadRoomMessages();
   }
   function validateSubmissionFile(file){
     if(!file)return;
-    var types={jpg:'image/jpeg',jpeg:'image/jpeg',png:'image/png',webp:'image/webp',gif:'image/gif',pdf:'application/pdf'};
+    var types={jpg:'image/jpeg',jpeg:'image/jpeg',png:'image/png',webp:'image/webp',gif:'image/gif',pdf:'application/pdf',mp4:'video/mp4',mov:'video/quicktime'};
     var ext=String(file.name||'').split('.').pop().toLowerCase();
-    if(!Object.prototype.hasOwnProperty.call(types,ext)|| (file.type && file.type!==types[ext])){
-      throw new Error('يُسمح بصورة JPG أو PNG أو WEBP أو GIF، أو ملف PDF فقط');
+    var isVideo=ext==='mp4'||ext==='mov';
+    if(!Object.prototype.hasOwnProperty.call(types,ext)|| (file.type && file.type!==types[ext] && !(ext==='mov'&&file.type==='video/mp4'))){
+      throw new Error('يُسمح بالصور أو PDF أو فيديو MP4 أو MOV فقط');
     }
-    var limit=(ext==='pdf'?50:20)*1024*1024;
-    if(file.size<1||file.size>limit)throw new Error(ext==='pdf'?'حجم PDF يجب ألا يتجاوز 50MB':'حجم الصورة يجب ألا يتجاوز 20MB');
+    var limit=(ext==='pdf'||isVideo?50:20)*1024*1024;
+    if(file.size<1||file.size>limit)throw new Error(isVideo?'حجم الفيديو يجب ألا يتجاوز 50MB':ext==='pdf'?'حجم PDF يجب ألا يتجاوز 50MB':'حجم الصورة يجب ألا يتجاوز 20MB');
   }
-  async function uploadSubmissionFile(file){
+  async function uploadSubmissionFile(file,reportProgress){
     // حماية ضد رفع ملفات حقيقية إلى مشروع العائلة بالخطأ.
     if(window.fariqna.projectId!=='6af8cf5a001f4720fe19')throw new Error('التسليم متاح في بيئة الاختبار فقط الآن');
     validateSubmissionFile(file);
     var currentUser=me();
     if(!currentUser)throw new Error('سجّل الدخول أولًا');
     var storage=new Appwrite.Storage(window.fariqna.client);
+    if(reportProgress)reportProgress('جارٍ الرفع 0%');
     return await storage.createFile({
       bucketId:'fariqna-v2-files',fileId:window.fariqna.ID.unique(),file:file,
-      permissions:[Appwrite.Permission.read(Appwrite.Role.user(currentUser.id)),Appwrite.Permission.delete(Appwrite.Role.user(currentUser.id))]
+      permissions:[Appwrite.Permission.read(Appwrite.Role.user(currentUser.id)),Appwrite.Permission.delete(Appwrite.Role.user(currentUser.id))],
+      onProgress:function(p){if(reportProgress&&Number.isFinite(p.progress))reportProgress('جارٍ الرفع '+Math.max(0,Math.min(100,Math.floor(p.progress)))+'%');}
     });
   }
   async function refreshAfterSubmission(){
@@ -2360,7 +2373,7 @@ loadRoomMessages();
         '<p class="muted">'+esc(task.title)+'</p>'+
         submissionReturnHistoryHtml(existing)+
         '<label>ملخص الإنجاز (اختياري إذا أرفقت ملفًا)<textarea name="submissionText" rows="4" maxlength="2000" placeholder="ما الذي أنجزته؟"></textarea></label>'+
-        '<label>📎 صورة حتى 20MB أو PDF حتى 50MB (اختياري إذا كتبت ملخصًا)<input name="submissionFile" type="file" accept=".jpg,.jpeg,.png,.webp,.gif,.pdf"></label>'+
+        '<label>📎 صورة حتى 20MB أو PDF أو فيديو MP4/MOV حتى 50MB (اختياري إذا كتبت ملخصًا)<input name="submissionFile" type="file" accept=".jpg,.jpeg,.png,.webp,.gif,.pdf,.mp4,.mov"></label>'+
         '<small class="muted">بعد التسليم، سيراجع المدير العمل ثم يعتمده أو يرجعه للتعديل.</small>',
         async function(fd){
           var textValue=String(fd.get('submissionText')||'').trim();
@@ -2372,9 +2385,11 @@ loadRoomMessages();
           var button=form.querySelector('[type="submit"]');
           if(button.disabled)return;
           button.disabled=true;
-          var uploaded=null;
+          var uploaded=null, buttonLabel=button.textContent;
           try{
-            if(file)uploaded=await uploadSubmissionFile(file);
+            if(file)uploaded=await uploadSubmissionFile(file,function(t){button.textContent=t;});
+            if(!me()||me().id!==user.id||state.spaceId!==task.spaceId)throw Error('انتهت جلسة التسليم، افتح المهمة مجددًا');
+            button.textContent='جارٍ حفظ التسليم...';
             var result=await submissionAction({
               action:'submitTask',taskId:task.id,submissionText:textValue,
               fileId:uploaded?uploaded.$id:''
@@ -2389,7 +2404,7 @@ loadRoomMessages();
             await refreshAfterSubmission();
           }catch(err){
             toast('تعذر تسليم المهمة: '+err.message);
-          }finally{button.disabled=false;}
+          }finally{button.disabled=false;button.textContent=buttonLabel;}
         }
       );
       return;
@@ -2454,8 +2469,11 @@ loadRoomMessages();
   document.addEventListener('click',async function(e){
     var button=e.target.closest('[data-submission-file-task]');
     if(!button||button.disabled)return;
+    var viewer=me()&&me().id, space=state.spaceId;
+    if(!viewer)return;
     var preview=window.open('about:blank','_blank');
     if(!preview){toast('اسمح بفتح النافذة المنبثقة لعرض الملف');return;}
+    preview.opener=null;
     preview.document.body.textContent='جارٍ فتح المرفق...';
     button.disabled=true;
     try{
@@ -2465,7 +2483,29 @@ loadRoomMessages();
       });
       var url=new URL(result.fileUrl);
       if(url.protocol!=='https:'||url.origin!=='https://fra.cloud.appwrite.io')throw new Error('رابط الملف غير موثوق');
-      preview.location.replace(result.fileUrl);
+      if(preview.closed)return;
+      if(!me()||me().id!==viewer||state.spaceId!==space)throw Error('انتهت جلسة عرض المرفق');
+      if(['video/mp4','video/quicktime'].includes(result.mimeType)){
+        preview.document.body.textContent='جارٍ تحميل الفيديو...';
+        var response=await fetch(result.fileUrl,{credentials:'omit',cache:'no-store',referrerPolicy:'no-referrer'});
+        if(!response.ok)throw Error('تعذر تحميل الفيديو');
+        var blob=await response.blob();
+        if(preview.closed)return;
+        if(!me()||me().id!==viewer||state.spaceId!==space)throw Error('انتهت جلسة عرض المرفق');
+        if(!blob.size||blob.size>50*1024*1024)throw Error('حجم الفيديو غير صالح');
+        var doc=preview.document;
+        doc.title='فريقنا — فيديو التسليم';
+        doc.documentElement.lang='ar';doc.documentElement.dir='rtl';
+        doc.body.textContent='';
+        doc.body.style.cssText='margin:0;min-height:100vh;background:#111;color:white;display:flex;flex-direction:column;align-items:center;justify-content:center;font-family:system-ui;';
+        var video=doc.createElement('video');
+        video.controls=true;video.playsInline=true;video.preload='metadata';
+        video.style.cssText='width:min(100%,960px);max-height:85vh;display:block;background:#111;';
+        var videoUrl=preview.URL.createObjectURL(new Blob([blob],{type:result.mimeType}));
+        preview.addEventListener('pagehide',function(){preview.URL.revokeObjectURL(videoUrl);},{once:true});
+        video.addEventListener('error',function(){var note=doc.createElement('p');note.textContent='تعذر تشغيل هذا الترميز. جرّب MP4 بترميز H.264.';doc.body.append(note);},{once:true});
+        doc.body.append(video);video.src=videoUrl;
+      }else preview.location.replace(result.fileUrl);
     }catch(err){preview.close();toast('تعذر فتح الملف: '+err.message);}
     finally{button.disabled=false;}
   });
